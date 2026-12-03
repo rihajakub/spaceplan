@@ -4295,7 +4295,16 @@
           <details class="edit-panel"><summary>Doplnit a zkontrolovat skutečné hodnoty</summary><form id="report-check" class="form-grid">${editFields}<label class="wide"><input name="confirmed" type="checkbox" required> Hodnoty jsem zkontroloval/a proti zdrojovým datům.</label><div class="wide"><button class="primary">Uložit ověřený report</button></div></form></details>`;
         $("report-month").onchange = (event) =>
           renderReporting(event.target.value);
-        $("print-report").onclick = () => window.print();
+        $("print-report").onclick = () => {
+          const previousTitle = document.title;
+          document.title = `SPACE PLAN_měsíční_zpráva_${monthName(report.month)}`;
+          window.addEventListener(
+            "afterprint",
+            () => { document.title = previousTitle; },
+            { once: true },
+          );
+          window.print();
+        };
         $("report-check").onsubmit = async (event) => {
           event.preventDefault();
           event.currentTarget
@@ -4373,7 +4382,10 @@
             const url = URL.createObjectURL(await response.blob());
             const link = document.createElement("a");
             link.href = url;
-            link.download = `spaceplan-vyuctovani-${item.year}.xlsx`;
+            const disposition = response.headers.get("Content-Disposition");
+            link.download =
+              disposition?.match(/\bfilename="([^"]+)"/i)?.[1] ??
+              `SPACE PLAN vyuctovani_${item.year}.xlsx`;
             link.click();
             URL.revokeObjectURL(url);
           } catch (err) {

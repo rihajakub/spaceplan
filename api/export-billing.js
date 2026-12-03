@@ -62,6 +62,21 @@ module.exports = async (req, res) => {
 
     const workbook = XLSX.utils.book_new();
     const sheet = XLSX.utils.aoa_to_sheet(data);
+    const investedRow = 6;
+    const firstChannelRow = investedRow + 1;
+    const differenceRow = data.length;
+    for (let monthIndex = 0; monthIndex < months.length; monthIndex += 1) {
+      const column = XLSX.utils.encode_col(monthIndex + 1);
+      if (item.channels.length) {
+        sheet[`${column}${investedRow}`].f =
+          `SUM(${column}${firstChannelRow}:${column}${differenceRow - 1})`;
+      }
+      sheet[`${column}${differenceRow}`].f =
+        `SUM(${column}3)-${column}${investedRow}`;
+    }
+    for (let row = 3; row <= differenceRow; row += 1) {
+      sheet[`N${row}`].f = `SUM(B${row}:M${row})`;
+    }
     sheet["!merges"] = [XLSX.utils.decode_range("A2:N2")];
     sheet["!cols"] = [
       { wch: 34 },
@@ -129,6 +144,19 @@ module.exports = async (req, res) => {
     sheet["!autofilter"] = { ref: "A1:N1" };
     XLSX.utils.book_append_sheet(workbook, sheet, `Vyúčtování ${year}`);
 
+    const actualValues = [
+      ...item.channels.map((channel) => channel.values),
+      item.reductions,
+      item.invoices,
+    ];
+    const lastActualMonth = months.findLastIndex((_, monthIndex) =>
+      actualValues.some((values) => Number.isFinite(values[monthIndex])),
+    );
+    const period =
+      lastActualMonth === -1
+        ? `_${year}`
+        : `-${String(lastActualMonth + 1).padStart(2, "0")}_${year}`;
+    const filename = `SPACE PLAN vyuctovani${period}.xlsx`;
     const output = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
     res.setHeader(
       "Content-Type",
@@ -136,7 +164,7 @@ module.exports = async (req, res) => {
     );
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="spaceplan-vyuctovani-${year}.xlsx"`,
+      `attachment; filename="${filename}"`,
     );
     return res.status(200).send(output);
   } catch (error) {
