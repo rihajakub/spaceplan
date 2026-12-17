@@ -4443,32 +4443,50 @@
         return `<div class="newsletter-chart"><div class="newsletter-chart-head"><div><h4>Otevření v čase</h4></div><strong>${number(record.totalOpens)}×</strong></div><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Vývoj celkového počtu otevření newsletteru"><title>Vývoj celkového počtu otevření newsletteru</title>${ticks}<path d="${path}" fill="none" stroke="#8b717f" stroke-width="3" stroke-linecap="round" ${record.timelineLimited ? `stroke-dasharray="7 6"` : ""}/>${markers}</svg><p class="newsletter-chart-note">${record.timelineLimited ? "Souhrnný export obsahuje pouze čas odeslání a poslední zaznamenané otevření. Přerušovaná spojnice nevyjadřuje mezilehlé tempo." : "Kumulativní počet otevření od odeslání."}</p></div>`;
       }
       function newsletterFeature(record) {
+        const percent = (value) =>
+          `${new Intl.NumberFormat("cs-CZ", { maximumFractionDigits: 2 }).format(value)} %`;
+        const countWithRate = (count, rate) =>
+          rate == null ? number(count) : `${number(count)} (${percent(rate)})`;
         const metrics = [
           ["Celkem adresátů", number(record.recipients)],
-          ["Úspěšně doručeno", number(record.delivered)],
-          ["Nedoručeno", `${number(record.bounces)} (${record.bounceRate} %)`],
-          ["Příjemci, kteří otevřeli", `${number(record.uniqueOpens)} (${record.openRate} %)`],
+          ["Úspěšně doručeno", countWithRate(record.delivered, record.deliveryRate)],
+          ["Nedoručeno", countWithRate(record.bounces, record.bounceRate)],
+          ["Příjemci, kteří otevřeli", countWithRate(record.uniqueOpens, record.openRate)],
           ["Celková otevření", number(record.totalOpens)],
           ["Poslední otevření", newsletterTimeLabel(record.lastOpenAt)],
-          ["Příjemci, kteří klikli", `${number(record.uniqueClicks)} (${record.clickRate} %)`],
+          ["Příjemci, kteří klikli", countWithRate(record.uniqueClicks, record.clickRate)],
+          ...(record.clickToOpenRate == null
+            ? []
+            : [["Míra kliknutí z otevření", percent(record.clickToOpenRate)]]),
           ["Celková kliknutí", number(record.totalClicks)],
           ["Poslední kliknutí", newsletterTimeLabel(record.lastClickAt)],
-          ["Odhlášení", number(record.unsubscribes)],
+          ["Odhlášení", countWithRate(record.unsubscribes, record.unsubscribeRate)],
           ["Stížnosti", number(record.complaints)],
           ["Přeposlání", number(record.forwarded)],
+          ...(record.statsThrough
+            ? [["Stav k", dateLabel(record.statsThrough)]]
+            : []),
         ];
         return `<article class="newsletter-feature"><div class="newsletter-feature-head"><div><span class="eyebrow">${esc(record.title || "Newsletter")}</span><h3>${esc(record.subject)}</h3><p>Odesláno ${newsletterTimeLabel(record.deliveryTime || record.date)}</p></div>${record.url ? `<a class="newsletter-preview-link" href="${esc(record.url)}" target="_blank" rel="noopener">Otevřít náhled ↗</a>` : ""}</div><div class="newsletter-kpis"><div><span>Doručeno</span><strong>${number(record.delivered)}</strong><small>z ${number(record.recipients)} adresátů</small></div><div><span>Unikátní otevření</span><strong>${record.openRate} %</strong><small>${number(record.uniqueOpens)} příjemců</small></div><div><span>Celková otevření</span><strong>${number(record.totalOpens)}</strong><small>včetně opakovaných</small></div><div><span>Unikátní kliknutí</span><strong>${record.clickRate} %</strong><small>${number(record.uniqueClicks)} příjemců</small></div></div><div class="newsletter-detail-grid">${newsletterOpenChart(record)}<div class="newsletter-metrics"><h4>Souhrn rozesílky</h4><table><tbody>${metrics.map(([label, value]) => `<tr><td>${esc(label)}</td><td>${esc(value)}</td></tr>`).join("")}</tbody></table></div></div>${record.clicks?.length ? `<div class="newsletter-clicks"><h4>Kliknutí podle odkazu</h4><div class="mobile-scroll-hint">Posuňte tabulku do strany →</div><div class="newsletter-table-wrap"><table class="data-table"><thead><tr><th>Odkaz</th><th>Celkem kliknutí</th><th>Unikátní kliknutí</th></tr></thead><tbody>${record.clicks.map((click) => `<tr><td><a href="${esc(click.url)}" target="_blank" rel="noopener">${esc(click.label)}</a></td><td>${number(click.total)}</td><td>${number(click.unique)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}</article>`;
       }
-      function renderNewsletters() {
+      function renderNewsletters(selectedId = $("newsletter-detail")?.value) {
         const records = [...hub.newsletters].sort((a, b) =>
-            b.date.localeCompare(a.date),
-          ),
-          featured = records.find((record) => record.totalOpens != null);
+          b.date.localeCompare(a.date),
+        );
+        const details = records.filter((record) => record.totalOpens != null);
+        const featured = details.find((record) => record.id === selectedId) ?? details[0];
+        const options = details.map((record) =>
+          `<option value="${esc(record.id)}"${record.id === featured?.id ? " selected" : ""}>${esc(dateLabel(record.date))} · ${esc(record.title || record.subject)}</option>`,
+        ).join("");
         $("view-newsletters").innerHTML =
-          `<div class="section-head"><div><h2>Newslettery</h2><p>Výsledky rozesílek, náhled v Mailchimpu a porovnání základních metrik.</p></div></div>
+          `<div class="section-head"><div><h2>Newslettery</h2><p>Výsledky rozesílek, náhled v Mailchimpu a porovnání základních metrik.</p></div>${details.length > 1 ? `<label class="compact-label">Detail rozesílky<select id="newsletter-detail">${options}</select></label>` : ""}</div>
           ${featured ? newsletterFeature(featured) : ""}
           <div class="surface"><h3>Porovnání rozesílek</h3>${records.length ? `<table class="data-table newsletter-comparison"><thead><tr><th>Datum</th><th>Newsletter</th><th>Open rate</th><th>Click rate</th><th>Odhlášení</th><th></th></tr></thead><tbody>${records.map((record) => `<tr><td data-label="Datum">${dateLabel(record.date)}</td><td data-label="Newsletter"><strong>${esc(record.subject)}</strong><br><small>${esc(record.perex)}</small></td><td data-label="Open rate">${record.openRate ?? "—"}${record.openRate != null ? " %" : ""}</td><td data-label="Click rate">${record.clickRate ?? "—"}${record.clickRate != null ? " %" : ""}</td><td data-label="Odhlášení">${record.unsubscribes ?? "—"}</td><td data-label="Náhled">${record.url ? `<a href="${esc(record.url)}" target="_blank" rel="noopener">Otevřít náhled</a>` : "—"}</td></tr>`).join("")}</tbody></table>` : `<p class="view-note">Zatím není vložena žádná rozesílka.</p>`}</div>
           <details class="edit-panel"><summary>Přidat další rozesílku</summary><form id="newsletter-form" class="form-grid"><label>Termín odeslání<input name="date" type="date" required></label><label>Předmět<input name="subject" required placeholder="Např. Novinky ze SPACE PLAN"></label><label class="wide">Perex<input name="perex" required placeholder="Krátké shrnutí, které se zobrazí v přehledu"></label><label>Odkaz na Mailchimp<input name="url" type="url" placeholder="https://mailchi.mp/"></label><label>Náhledový obrázek (URL)<input name="image" type="url" placeholder="https://"></label><label>Témata<textarea name="topics" rows="3" required placeholder="Hlavní témata a CTA"></textarea></label><label>Open rate (%)<input name="openRate" type="number" min="0" max="100" step="0.1"></label><label>Click rate (%)<input name="clickRate" type="number" min="0" max="100" step="0.1"></label><label>Odhlášení<input name="unsubscribes" type="number" min="0"></label><div class="wide"><button class="primary">Uložit newsletter</button></div></form></details>`;
+        if ($("newsletter-detail")) {
+          $("newsletter-detail").onchange = (event) =>
+            renderNewsletters(event.target.value);
+        }
         $("newsletter-form").onsubmit = async (event) => {
           event.preventDefault();
           const data = Object.fromEntries(new FormData(event.currentTarget));
